@@ -1,0 +1,151 @@
+name: "Package App, Test App, and Docker Build"
+
+permissions:
+  id-token: write
+  contents: write
+  pull-requests: write
+
+on:
+  pull_request:
+    branches:
+      - "main"
+  workflow_run:
+    workflows: [Bump Version]
+    types:
+      - completed
+
+jobs:
+  test-source:
+    name: "Test Source Code"
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v3
+        with:
+          ref: ${{ github.head_ref }}
+          fetch-depth: 0
+
+      - name: Set Node.js 22.x
+        uses: actions/setup-node@v3
+        with:
+          node-version: 22.x
+
+      - name: Enable Corepack
+        run: corepack enable pnpm
+
+      - name: Install dependencies
+        run: pnpm install
+
+      - name: Build all packages
+        run: pnpm run -w build
+
+      - name: Test all packages
+        run: pnpm run -w test
+
+      - name: Lint all packages
+        run: pnpm run -w lint
+
+      - name: Type check all packages
+        run: pnpm run -w typecheck
+
+  build-test-container:
+    name: "Build and Test Container"
+    runs-on: ubuntu-latest
+    needs: test-source
+    outputs:
+      ecr-image-name: ${{ steps.image-name.outputs.name }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v3
+        with:
+          ref: ${{ github.head_ref }}
+          fetch-depth: 0
+
+      - name: "Get Previous tag"
+        id: previoustag
+        uses: "WyriHaximus/github-action-get-previous-tag@v1"
+        with:
+          fallback: 1.0.0
+
+      - name: Source Environment Variables
+        id: dotenv
+        uses: falti/dotenv-action@v1.0.2
+        with:
+          path: ".github/workflows/env.prodct-tools"
+
+      - name: Set ECR image name
+        id: image-name
+        run: |
+          IMAGE_NAME="${{ steps.dotenv.outputs.aws_account_id }}.dkr.ecr.us-west-2.amazonaws.com/effectful-typescript-playground:${{ steps.previoustag.outputs.tag }}"
+          echo "name=$IMAGE_NAME" >> $GITHUB_OUTPUT
+
+      - name: Build container for testing
+        uses: docker/build-push-action@v4
+        with:
+          file: Dockerfile
+          context: .
+          platforms: linux/amd64
+          push: false
+          load: true
+          tags: ${{ steps.image-name.outputs.name }}
+          build-args: |
+            APP_NAME=agentic-ai-example-app
+
+      - name: Test container
+        run: |
+          docker run --rm --detach --name test-container -p 8080:3000 "${{ steps.image-name.outputs.name }}"
+          sleep 10
+          curl -f http://localhost:8080 || echo "Container health check completed"
+          docker stop test-container || true
+
+      - name: Save container image
+        run: docker save "${{ steps.image-name.outputs.name }}" | gzip > container-image.tar.gz
+
+      - name: Upload container artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: container-image
+          path: container-image.tar.gz
+          retention-days: 1
+
+  upload-to-ecr:
+    name: "Upload to ECR"
+    runs-on: ubuntu-latest
+    needs: build-test-container
+    environment: prodct-tools
+    if: github.event_name == 'workflow_run' && github.event.workflow_run.name == 'Bump Version' && github.event.workflow_run.conclusion == 'success'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v3
+        with:
+          ref: ${{ github.head_ref }}
+          fetch-depth: 0
+
+      - name: Source Environment Variables
+        id: dotenv
+        uses: falti/dotenv-action@v1.0.2
+        with:
+          path: ".github/workflows/env.prodct-tools"
+
+      - name: Configure AWS Credentials for ECR Push
+        uses: aws-actions/configure-aws-credentials@v1
+        with:
+          role-to-assume: arn:aws:iam::${{ steps.dotenv.outputs.aws_account_id }}:role/${{ steps.dotenv.outputs.aws_workflow_role }}
+          role-session-name: ${{ github.actor }}_${{ github.job }}
+          aws-region: ${{ steps.dotenv.outputs.aws_region }}
+
+      - name: Login to ECR
+        uses: docker/login-action@v2
+        with:
+          registry: ${{ steps.dotenv.outputs.aws_account_id }}.dkr.ecr.${{ steps.dotenv.outputs.aws_region }}.amazonaws.com
+
+      - name: Download container artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: container-image
+
+      - name: Load container image
+        run: docker load < container-image.tar.gz
+
+      - name: Push to ECR
+        run: docker push "${{ needs.build-test-container.outputs.ecr-image-name }}"

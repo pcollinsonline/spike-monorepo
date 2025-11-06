@@ -1,0 +1,29 @@
+{
+  "name": "@packages/sample-lib-one",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Navitaire New Skies Digital API Schemas",
+  "license": "UNLICENSED",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "clean": "del .turbo coverage",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "effect": "3.18.4",
+    "lodash-es": "4.17.21"
+  },
+  "devDependencies": {
+    "@toolchain/eslint-config": "workspace:*",
+    "@toolchain/typescript-config": "workspace:*",
+    "@toolchain/vitest-config": "workspace:*",
+    "@types/node": "24.9.2",
+    "vitest": "4.0.6"
+  }
+}

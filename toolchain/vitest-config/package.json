@@ -1,0 +1,12 @@
+{
+  "name": "@toolchain/vitest-config",
+  "version": "0.0.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "exports": "./index.js",
+  "dependencies": {
+    "@vitest/coverage-v8": "4.0.6",
+    "vitest": "4.0.6"
+  }
+}

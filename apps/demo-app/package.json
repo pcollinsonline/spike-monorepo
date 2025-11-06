@@ -1,0 +1,33 @@
+{
+  "name": "@apps/demo-app",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Effect Node API Server",
+  "license": "UNLICENSED",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "build": "tsup",
+    "clean": "del dist .turbo coverage",
+    "dev": "node --import=tsx --env-file=.env --watch src/index.ts",
+    "lint": "eslint ",
+    "start": "node --enable-source-maps dist/index.js",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@packages/sample-lib-one": "workspace:*",
+    "effect": "3.18.4"
+  },
+  "devDependencies": {
+    "@toolchain/eslint-config": "workspace:*",
+    "@toolchain/typescript-config": "workspace:*",
+    "@toolchain/vitest-config": "workspace:*",
+    "@types/node": "24.9.2",
+    "tsup": "8.3.5",
+    "tsx": "4.20.6",
+    "typescript": "5.9.3"
+  }
+}
